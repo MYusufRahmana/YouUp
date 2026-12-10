@@ -1,0 +1,12 @@
+app/node_modules/
+app/.next/
+app/coverage/
+app/playwright-report/
+app/test-results/
+app/.env*
+!app/.env.example
+app/tsconfig.tsbuildinfo
+*.log
+.DS_Store
+
+app/next-env.d.ts

@@ -1,0 +1,40 @@
+{
+  "name": "youup",
+  "version": "0.1.0",
+  "private": true,
+  "engines": {
+    "node": ">=22.15.0"
+  },
+  "scripts": {
+    "dev": "next dev --hostname 0.0.0.0",
+    "build": "next build",
+    "start": "next start --hostname 0.0.0.0",
+    "lint": "eslint .",
+    "typecheck": "next typegen && tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "playwright test && playwright test -c playwright.activities.config.ts",
+    "check": "npm run lint && npm run typecheck && npm test && npm run build",
+    "test:e2e:activities": "playwright test -c playwright.activities.config.ts"
+  },
+  "dependencies": {
+    "@supabase/ssr": "0.12.7",
+    "@supabase/supabase-js": "2.120.0",
+    "next": "16.5.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.3",
+    "@playwright/test": "1.65.2",
+    "@types/node": "^22.15.0",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "^19.2.3",
+    "eslint": "^9.39.1",
+    "eslint-config-next": "16.5.1",
+    "typescript": "~5.9.3",
+    "vitest": "5.1.2"
+  },
+  "type": "module"
+}

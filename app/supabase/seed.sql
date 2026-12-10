@@ -1,0 +1,2 @@
+-- Intentionally empty. No users, sports, activities, dailies, goals or programs.
+-- Test fixtures exist only in the isolated test database.
