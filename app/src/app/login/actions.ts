@@ -16,7 +16,12 @@ export async function requestLogin(_previous: LoginState, form: FormData): Promi
     shouldCreateUser: false,
     emailRedirectTo: new URL("/auth/confirm", config.appUrl).toString()
   } });
-  if (error) return { message: "Tautan belum dapat dikirim. Tunggu sebentar atau periksa pengaturan akun pemilik.", sent: false };
+  if (error) {
+    // Hanya email pemilik yang sampai ke sini, jadi penyebab spesifik aman ditampilkan.
+    if (error.code === "otp_disabled" || error.code === "user_not_found") return { message: "Akun pemilik belum ada di Supabase. Buat akun dengan email ini di Authentication → Users (centang Auto Confirm), lalu coba lagi.", sent: false };
+    if (error.code === "over_email_send_rate_limit" || error.status === 429) return { message: "Batas pengiriman email tercapai. Tunggu beberapa menit lalu coba lagi.", sent: false };
+    return { message: `Tautan belum dapat dikirim (${error.code ?? error.status ?? "galat"}). Periksa pengaturan Authentication di Supabase.`, sent: false };
+  }
   return generic;
 }
 export async function signOut() {
