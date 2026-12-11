@@ -1,10 +1,11 @@
 export default function Loading() {
   return (
-    <div aria-busy="true" aria-live="polite">
-      <header className="page-heading"><h1>Aktivitas</h1><p>Memuat aktivitas…</p></header>
-      <div className="act-summary card skeleton" />
-      <div className="act-skeleton-row card skeleton" />
-      <div className="act-skeleton-row card skeleton" />
-    </div>
+    <section className="pad" aria-busy="true">
+      <header className="ph"><h1>Aktivitas</h1></header>
+      <div className="card astats" aria-hidden="true">
+        <div><b>—</b><span>aktivitas</span></div><div><b>—</b><span>km lari</span></div><div><b>—</b><span>menit</span></div>
+      </div>
+      <p className="boot" role="status">Memuat aktivitas…</p>
+    </section>
   );
 }

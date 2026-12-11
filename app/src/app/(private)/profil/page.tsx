@@ -1,7 +1,12 @@
 import { requireOwner } from "@/lib/auth";
-import { signOut } from "@/app/login/actions";
-import { EmptyState } from "@/components/empty-state";
+import { dateInZone } from "@/domain/dates";
+import type { Activity } from "@/domain/activity";
+import { ProfileView } from "@/components/profile/profile-view";
+
 export default async function ProfilePage() {
-  const { user } = await requireOwner();
-  return <><header className="page-heading"><h1>Profil</h1><p>Ruang ini hanya milik Anda.</p></header><section className="card setup-card"><h2>Akun pribadi</h2><p className="email-text">{user.email}</p><form action={signOut}><button className="button secondary">Keluar dari akun</button></form></section><EmptyState icon="profile" title="Progres dimulai dari data Anda">Belum ada angka atau pencapaian contoh. Ringkasan akan tersedia setelah pencatatan latihan dibangun.</EmptyState></>;
+  const { client } = await requireOwner();
+  const today = dateInZone();
+  const list = await client.rpc("list_activities", { p_from: null, p_to: null, p_sport: null });
+  const data = list.data as { items: Activity[] } | null;
+  return <ProfileView today={today} items={list.error || !data ? [] : data.items} loadFailed={Boolean(list.error) || !data} />;
 }

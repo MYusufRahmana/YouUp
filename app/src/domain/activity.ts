@@ -20,7 +20,7 @@ export type TimeKind = (typeof TIME_KINDS)[number];
 export const TIME_KIND_LABEL: Record<TimeKind, string> = { moving: "Waktu bergerak", elapsed: "Waktu total", unknown: "Tidak tahu" };
 export const CONTINUITIES = ["nonstop", "run_walk", "stopped", "unknown"] as const;
 export type Continuity = (typeof CONTINUITIES)[number];
-export const CONTINUITY_LABEL: Record<Continuity, string> = { nonstop: "Nonstop", run_walk: "Lari–jalan", stopped: "Sempat berhenti", unknown: "Tidak dicatat" };
+export const CONTINUITY_LABEL: Record<Continuity, string> = { nonstop: "Nonstop", run_walk: "Lari–jalan", stopped: "Sempat berhenti", unknown: "Belum diketahui" };
 
 export const LIMITS = { name: 60, notes: 500, exerciseName: 50, exercises: 30, sets: 50, runMaxM: 200000, otherMaxM: 300000 } as const;
 

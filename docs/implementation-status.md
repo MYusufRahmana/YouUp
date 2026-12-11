@@ -65,7 +65,37 @@ Migrasi baru `202612100002_activities.sql`. Migrasi fondasi tidak diubah.
 - `change_log` hanya mencatat metadata: aksi, versi, dan nama field yang berubah, tanpa nilai latihan. Log ini ditulis oleh RPC, bukan trigger, agar tidak ada nilai yang ikut tercatat. Server Action juga tidak mencatat payload.
 - Tidak ada FK ke tabel program, sesi latihan, atau lampiran yang belum ada.
 
-## Hasil pengujian (lokal, 10 Desember 2026)
+## Port UI prototipe (11 Desember 2026)
+Tampilan dan interaksi halaman pribadi dipindahkan dari `prototipe.html` (dibiarkan utuh). Data, auth, RLS, RPC, dan validasi T2 tidak berubah selain yang disebut di bawah.
+
+Komponen yang dipindahkan:
+- Gaya: `app/src/styles/prototype.css` adalah salinan verbatim CSS prototipe (baris 19–657, termasuk token light/dark `light-dark()`). Font Sora/Inter lewat `next/font`. Satu penyesuaian produksi ditandai di akhir file: `.app{overflow-x:clip}` (lihat perbedaan 7). `globals.css` kini hanya berisi gaya halaman publik dan dibatasi `.app-frame`; `tokens.css` dan `activities.css` dihapus.
+- Ikon: jalur `IC` prototipe di `components/icon.tsx` (stroke 1,9, ukuran bawaan 20).
+- Karakter api: `components/flame/flame-engine.ts` = port TypeScript `FlameEngine` (shader SDF raymarching WebGL disalin verbatim, fallback Canvas 2D, drag dengan inersia dan pegas, ketuk squash-and-stretch, arah pandang mengikuti penunjuk, kedip, rayakan, penurunan DPR saat fps rendah, `prefers-reduced-motion`, pemulihan context WebGL). `companion.tsx` = Scene (sinar, bintang, bukit, bara), cincin, lantai, gelembung bicara, percikan, teks fallback jujur saat WebGL/Canvas tidak ada, dan Playground. Status `active` selalu dari data (ada aktivitas pada tanggal itu); renderer tidak menentukannya.
+- Navigasi: `components/shell/nav.tsx` = port `Nav` (geometri takik sama, pegas k=170/d=24, angkat/tenggelam indikator, tombol Mulai merah di tengah, label dan tinggi sama). Tab dipetakan ke rute `/`, `/aktivitas`, `/program`, `/profil`; layout tidak di-mount ulang sehingga pegas berjalan antar halaman.
+- Shell: `components/shell/app-shell.tsx` (sheet, toast, StartSheet, Settings, Playground) dan `components/ui/overlays.tsx` (Sheet/Confirm/Toast/Field dengan markup prototipe, ditambah jebakan fokus dan pengembalian fokus).
+- Halaman: Beranda (`components/home/home-view.tsx`: salam, DateStrip dengan geser, kartu hero dengan api, judul status, streak dengan aturan "kemarin masih dihitung", Daily, Aktivitas dengan ActCard ubah/hapus, Rencana latihan), Aktivitas (ActRow, ringkasan, chip, seg, grup tanggal menuju Beranda), form Aktivitas (tgrid, tanggal cepat, kartu metrik besar, pace, cara lari, rasa usaha, Nama & catatan), Program (struktur kosong), Profil (avatar, statistik, Progres/Event, ProgressBody dari data nyata).
+- Pengaturan: nama, ukuran api 70–130%, animasi. Disimpan lewat migrasi baru `202612110001_profile_settings.sql` (RPC `update_profile_settings`, pemilik saja, nilai keadaan akhir sehingga aman diulang, tanpa seed) dan Server Action. Bila migrasi belum diterapkan, pengaturan dikembalikan dan pesan galat tampil (tidak pura-pura tersimpan). Tombol keluar ada di sheet ini.
+- `/mulai` dihapus: tombol Mulai membuka sheet "Mau latihan apa hari ini?"; memilih olahraga membuka form pencatatan manual dengan jenis itu (sesi/timer langsung belum dibangun, tidak ada timer palsu).
+
+Perbedaan visual yang disengaja (aturan produksi menang):
+1. Badge "Mode demo", tombol "Reset data demo", dan tag "Contoh program" tidak ada (tidak ada data demo). Tanpa badge, tanggal di Beranda muat satu baris sehingga konten di bawahnya naik ±25 px.
+2. Daily: tanpa hitungan, tombol Kelola dan +, karena modul daily belum ada. Kotak kosong tetap.
+3. Program: tombol "Program saya", "Buat dari target", dan template tidak ditampilkan; teks kartu kosong diganti "Belum ada program aktif…". Event: tanpa tombol Tambah.
+4. Form aktivitas: tanpa kartu impor screenshot; ada pilihan "Jenis waktu" (Bergerak/Total/Tidak tahu) dari T2; gym dicatat per set (repetisi, kg, toggle BW) bukan per gerakan; peringatan aktivitas mirip dan galat server memakai gaya `.gp-feas`.
+5. Aktivitas: catatan pace gabungan (aturan T2) di bawah ringkasan; angka tanpa data tampil "—" bukan 0.
+6. Judul sheet pengaturan "Pengaturan" (bukan "Pengaturan demo"); catatan penyimpanan menjelaskan status simpan ke akun.
+7. Prototipe di Chrome mobile melebar 4 px pada tab Aktivitas (`.chips.row` margin −20 px di dalam padding 16 px) sehingga layout viewport menjadi lebih lebar dan navigasi tampak ±9 px lebih rendah. Aplikasi memotongnya dengan `overflow-x:clip` pada `.app`; tidak ada geser horizontal.
+8. Profil 10K "tercapai" mengikuti aturan produksi (`achieved10k`: 10 km, waktu total ≤ 60 menit), lebih ketat dari prototipe.
+9. Fitur prototipe yang belum ada di produksi tidak dipindahkan: sesi latihan langsung/pill sesi, daily, program, event, pindah/lewati sesi, `#playground` di URL.
+
+Bukti perbandingan visual: `docs/visual-compare/*-banding.png` (24 gambar, kiri prototipe lokal, kanan aplikasi). Ukuran 390×844, 375×812, dan 1280×800; tema terang; tanggal hari yang sama; `prefers-reduced-motion`; fixture identik (nama "Pemilik Uji", kosong atau satu lari 5,2 km/33:48 hari ini) — localStorage untuk prototipe, database tiruan PGlite untuk aplikasi. Adegan: beranda netral, beranda menyala, tab Aktivitas, Program, Profil, sheet tambah aktivitas, sheet Mulai, beranda digulir ke bawah. Hasil: header, strip tanggal, kartu hero dan karakter WebGL, streak, kartu, sheet, tombol, navigasi bertakik, dan Profil/ProgressBody sama secara piksel kasat mata, kecuali perbedaan di atas. Mode gelap belum dibandingkan dengan screenshot (token sama karena CSS disalin verbatim).
+
+## Hasil pengujian (lokal, 11 Desember 2026, setelah port UI)
+- Semua di bawah dijalankan ulang setelah port UI: lint, typecheck lolos; `npm test` 74 tes lolos (tambahan `tests/unit/streak-state.test.ts` dan `tests/database/profile-settings.test.ts`: pengaturan disimpan pemilik, aman diulang, nilai di luar batas ditolak, pengguna lain dan anon ditolak, database awal tanpa baris profil); build lolos; `npm run test:e2e` 18 tes lolos (3 setup + 10 Aktivitas dengan selektor baru + 5 UI).
+- `tests/e2e-activities/ui.spec.ts`: beranda kosong dengan api netral, streak 0, tanpa "Mode demo", konten terakhir tidak tertutup navigasi; mencatat dari Beranda menyalakan api (`data-flame="on"`), merayakan, streak 1, titik di strip; navigasi: indikator berpindah dan berhenti tepat di tengah tombol tujuan, `aria-current` dan rute benar; Mulai → pilihan olahraga → form dengan jenis terpilih; Program tanpa tombol palsu; pengaturan nama/animasi tersimpan ke database; playground: renderer terdeteksi, netral → menyala, drag cepat mengubah orientasi dan berlanjut (inersia), pegas kembali menghadap depan, ketuk memunculkan gelembung.
+
+## Hasil pengujian T2 (lokal, 10 Desember 2026)
 - `npm run lint`: lolos.
 - `npm run typecheck`: lolos.
 - `npm test`: 65 tes lolos.
@@ -101,15 +131,15 @@ Migrasi baru `202612100002_activities.sql`. Migrasi fondasi tidak diubah.
   - Fixture pengguna uji hanya ada di database in-memory tersebut.
 
 ## Belum diverifikasi (cloud)
-- Migrasi 202612100001 dan 202612100002 belum diterapkan ke proyek Supabase mana pun. Belum ada proyek tujuan yang terverifikasi, jadi tidak ada migrasi atau reset remote yang dijalankan.
-- Perilaku PostgREST asli belum diuji terhadap RPC baru: pemetaan kode galat `YU422`/`YU409`/`YU404` ke respons HTTP, dan izin `execute` untuk role `authenticated`.
-- Login dengan email sungguhan, GitHub CI, Vercel, dan HP fisik belum diuji.
+- Migrasi 202612100001 dan 202612100002 sudah diterapkan pemilik di proyek Supabase (RPC terbukti ada dan anon ditolak 42501 lewat curl). Migrasi baru `202612110001_profile_settings.sql` belum diterapkan ke Supabase; tanpa itu menyimpan pengaturan menampilkan pesan galat.
+- Perilaku PostgREST asli untuk `update_profile_settings` dan pembacaan `profiles` dari layout belum diuji terhadap proyek sungguhan.
+- Port UI belum diuji di Vercel, HP fisik (iPhone safe area hanya diuji lewat CSS `env()` dan emulasi), dan mode gelap belum dibandingkan secara visual. Login dengan tautan email di Vercel belum dikonfirmasi berhasil.
 
 ## Belum dikerjakan
-- T3 dan seterusnya: daily, api/streak (bagian "api tanggal itu menyala" pada AC-01 milik T3), sesi latihan, sinkronisasi offline, program, progres, event, screenshot AI, karakter animasi, PWA, cadangan produksi.
+- T3 dan seterusnya: daily (api saat ini hanya dari aktivitas), sesi latihan langsung, sinkronisasi offline, program, event, screenshot AI, PWA, cadangan produksi. Karakter api, navigasi, dan tampilan progres dasar sudah dipindahkan dari prototipe.
 
 ## Cara menjalankan
 Di folder `app/` (gunakan path huruf kapital `D:\...` di Windows; Vitest gagal menemukan runner bila path drive ditulis huruf kecil):
 - `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`
 - `npm run test:e2e` menjalankan suite setup lalu suite Aktivitas. `npm run test:e2e:activities` menjalankan suite Aktivitas saja.
-- Mencoba di aplikasi sungguhan memerlukan proyek Supabase yang sudah diisi `.env.local` dan diterapkan kedua migrasinya (lihat docs/setup-supabase.md). Setelah itu buka `/aktivitas`.
+- Mencoba di aplikasi sungguhan memerlukan proyek Supabase yang sudah diisi `.env.local` dan diterapkan ketiga migrasinya (lihat docs/setup-supabase.md). Setelah itu buka `/aktivitas`.

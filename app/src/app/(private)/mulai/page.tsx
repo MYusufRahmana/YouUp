@@ -1,2 +1,0 @@
-import { EmptyState } from "@/components/empty-state";
-export default function StartPage() { return <><header className="page-heading"><h1>Mulai latihan</h1><p>Satu sesi, satu langkah lebih dekat.</p></header><EmptyState icon="play" title="Mode latihan sedang disiapkan">Timer, pencatatan set gym, dan penyimpanan sesi akan dibangun setelah fondasi aktivitas. Belum ada sesi yang dimulai.</EmptyState></>; }

@@ -25,9 +25,14 @@ async function noHorizontalOverflow(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 }
 const sheet = (page: Page) => page.getByRole("dialog", { name: /aktivitas/ });
+const summaryOf = (page: Page) => page.getByLabel("Ringkasan sesuai filter");
+const sports = (page: Page) => page.getByRole("group", { name: "Jenis olahraga" });
+const periods = (page: Page) => page.getByRole("group", { name: "Rentang tanggal" });
 
 test.describe.configure({ mode: "serial" });
 test.beforeEach(async ({ context }) => {
+  // Indikator dev Next (pojok kiri bawah) menutupi tombol navigasi; hanya ada di mode dev.
+  await context.addInitScript(() => document.addEventListener("DOMContentLoaded", () => { const s = document.createElement("style"); s.textContent = "nextjs-portal{display:none!important}"; document.head.appendChild(s); }));
   await context.addCookies([{ name: "sb-127-auth-token", value: sessionCookieValue(), domain: "127.0.0.1", path: "/", httpOnly: false, sameSite: "Lax" }]);
 });
 
@@ -42,8 +47,9 @@ test("tanpa sesi tetap tertutup", async ({ browser }) => {
 test("status kosong, tambah lari dengan pace langsung, ringkasan diperbarui", async ({ page }) => {
   expect(await countActivities()).toBe(0);
   await page.goto("/aktivitas");
-  await expect(page.getByRole("heading", { name: "Belum ada aktivitas" })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Ringkasan filter ini" })).toContainText("—");
+  await expect(page.getByText("Tidak ada aktivitas.")).toBeVisible();
+  await expect(summaryOf(page)).toContainText("0aktivitas");
+  await expect(summaryOf(page)).toContainText("—km lari");
   await noHorizontalOverflow(page);
 
   await page.getByRole("button", { name: "Tambah aktivitas" }).click();
@@ -55,11 +61,12 @@ test("status kosong, tambah lari dengan pace langsung, ringkasan diperbarui", as
 
   await s.getByRole("textbox", { name: "Jarak km", exact: true }).fill("5,2");
   await s.getByRole("textbox", { name: "Waktu", exact: true }).fill("33:48");
-  await expect(s.getByText("6:30/km")).toBeVisible();
+  await expect(s.getByText("6:30 /km")).toBeVisible();
   await expect(s.getByText("Isi jarak lari, misalnya 5,2.")).toBeHidden();
-  await s.getByRole("radio", { name: "Waktu bergerak" }).check();
+  await s.getByRole("button", { name: "Bergerak", exact: true }).click();
+  await expect(s.getByRole("button", { name: "Bergerak", exact: true })).toHaveAttribute("aria-pressed", "true");
   // form muat di layar ponsel: panel tidak lebih lebar dari viewport dan tombol simpan terlihat
-  const box = await s.locator(".sheet-panel").boundingBox();
+  const box = await s.boundingBox();
   const vp = page.viewportSize()!;
   expect(box!.width).toBeLessThanOrEqual(vp.width);
   expect(box!.height).toBeLessThanOrEqual(vp.height);
@@ -70,11 +77,14 @@ test("status kosong, tambah lari dengan pace langsung, ringkasan diperbarui", as
   await s.getByRole("button", { name: "Simpan", exact: true }).click();
   await expect(s).toBeHidden();
   await expect(page.getByText("Aktivitas tersimpan")).toBeVisible();
-  await expect(page.getByRole("button", { name: /^Lari, Lari/ })).toContainText("5,2 km · 33:48 · 6:30/km");
-  const summary = page.getByRole("region", { name: "Ringkasan filter ini" });
+  const runRow = page.getByRole("button", { name: "Buka Lari" });
+  await expect(runRow).toContainText("5,2 km");
+  await expect(runRow).toContainText("33:48");
+  await expect(runRow).toContainText("6:30/km");
+  const summary = summaryOf(page);
   await expect(summary).toContainText("1aktivitas");
   await expect(summary).toContainText("5,2km lari");
-  await expect(page.getByText("Pace rata-rata lari: 6:30/km (waktu bergerak)")).toBeVisible();
+  await expect(page.getByText("Pace rata-rata lari 6:30/km (waktu bergerak)")).toBeVisible();
   const row = await sql<{ name: string; continuity: string }>("select a.name, r.continuity from public.activities a join public.run_details r on r.activity_id = a.id");
   expect(row).toEqual([{ name: "Lari", continuity: "unknown" }]);
 });
@@ -83,46 +93,52 @@ test("tanggal mendatang ditolak tanpa menghilangkan isian", async ({ page }) => 
   await page.goto("/aktivitas");
   await page.getByRole("button", { name: "Tambah", exact: true }).click();
   const s = sheet(page);
-  await s.getByRole("radio", { name: "Renang" }).check();
-  await s.getByLabel("Durasi (menit)").fill("40");
-  await s.getByLabel("Pilih tanggal").fill(jakartaDate(2));
+  await s.getByRole("button", { name: "Renang", exact: true }).click();
+  await s.getByRole("textbox", { name: "Durasi menit" }).fill("40");
+  await s.getByLabel("Tanggal lain").fill(jakartaDate(2));
   await s.getByRole("button", { name: "Simpan", exact: true }).click();
   await expect(s.getByText("Tanggal aktivitas tidak boleh di masa depan.")).toBeVisible();
-  await expect(s.getByLabel("Durasi (menit)")).toHaveValue("40");
+  await expect(s.getByRole("textbox", { name: "Durasi menit" })).toHaveValue("40");
   await s.getByRole("button", { name: "Kemarin" }).click();
-  await s.getByLabel(/Jarak km/).fill("1.5");
+  await s.getByRole("textbox", { name: /Jarak/ }).fill("1.5");
   await s.getByRole("button", { name: "Simpan", exact: true }).click();
   await expect(s).toBeHidden();
-  await expect(page.getByRole("button", { name: /^Renang, Renang/ })).toContainText("1,5 km · 40 mnt");
+  const swimRow = page.getByRole("button", { name: "Buka Renang" });
+  await expect(swimRow).toContainText("1,5 km");
+  await expect(swimRow).toContainText("40 mnt");
   // jarak renang bukan km lari
-  await expect(page.getByRole("region", { name: "Ringkasan filter ini" })).toContainText("5,2km lari");
+  await expect(summaryOf(page)).toContainText("5,2km lari");
 });
 
 test("gym: beberapa gerakan, null / 0 kg / bodyweight tersimpan dan terbaca kembali", async ({ page }) => {
   await page.goto("/aktivitas");
   await page.getByRole("button", { name: "Tambah", exact: true }).click();
   const s = sheet(page);
-  await s.getByRole("radio", { name: "Gym" }).check();
+  await s.getByRole("button", { name: "Gym", exact: true }).click();
   await s.getByRole("button", { name: "60 mnt" }).click();
   await s.getByRole("button", { name: "Tambah gerakan" }).click();
   await s.getByLabel("Nama gerakan 1").fill("Bench Press");
   await s.getByLabel("Repetisi set 1 gerakan 1").fill("8");
   await s.getByLabel("Beban kg set 1 gerakan 1").fill("42,5");
-  await s.getByRole("button", { name: "+ Tambah set" }).click();
+  await s.getByRole("button", { name: "Tambah set" }).click();
   await s.getByLabel("Beban kg set 2 gerakan 1").fill("");
   await s.getByRole("button", { name: "Tambah gerakan" }).click();
   await s.getByLabel("Nama gerakan 2").fill("Pull-up");
   await s.getByLabel("Repetisi set 1 gerakan 2").fill("6");
-  await s.getByLabel("Bodyweight set 1 gerakan 2").check();
-  await s.getByRole("button", { name: "+ Tambah set" }).nth(1).click();
-  await s.getByLabel("Bodyweight set 2 gerakan 2").uncheck();
+  await s.getByRole("button", { name: "Bodyweight set 1 gerakan 2" }).click();
+  await s.getByRole("button", { name: "Tambah set" }).nth(1).click();
+  await expect(s.getByRole("button", { name: "Bodyweight set 2 gerakan 2" })).toHaveAttribute("aria-pressed", "true");
+  await s.getByRole("button", { name: "Bodyweight set 2 gerakan 2" }).click();
   await s.getByLabel("Beban kg set 2 gerakan 2").fill("0");
   await noHorizontalOverflow(page);
   await shot(page, "form-gym");
   await s.getByRole("button", { name: "Simpan", exact: true }).click();
   await expect(s).toBeHidden();
   await shot(page, "daftar");
-  await expect(page.getByRole("button", { name: /^Gym, Gym/ })).toContainText("1 j · 2 gerakan · 4 set");
+  const gymRow = page.getByRole("button", { name: "Buka Gym" });
+  await expect(gymRow).toContainText("60 mnt");
+  await expect(gymRow).toContainText("2 gerakan");
+  await expect(gymRow).toContainText("4 set");
 
   const sets = await sql("select e.position as ex, e.name, s.position as set, s.reps, s.weight_kg::text as kg, s.is_bodyweight as bw from public.gym_sets s join public.gym_exercises e on e.id = s.exercise_id order by e.position, s.position");
   expect(sets).toEqual([
@@ -131,10 +147,10 @@ test("gym: beberapa gerakan, null / 0 kg / bodyweight tersimpan dan terbaca kemb
     { ex: 1, name: "Pull-up", set: 0, reps: 6, kg: null, bw: true },
     { ex: 1, name: "Pull-up", set: 1, reps: 6, kg: "0.00", bw: false }
   ]);
-  await page.getByRole("button", { name: /^Gym, Gym/ }).click();
+  await page.getByRole("button", { name: "Buka Gym" }).click();
   await expect(s.getByLabel("Beban kg set 1 gerakan 1")).toHaveValue("42,5");
   await expect(s.getByLabel("Beban kg set 2 gerakan 1")).toHaveValue("");
-  await expect(s.getByLabel("Bodyweight set 1 gerakan 2")).toBeChecked();
+  await expect(s.getByRole("button", { name: "Bodyweight set 1 gerakan 2" })).toHaveAttribute("aria-pressed", "true");
   await expect(s.getByLabel("Beban kg set 2 gerakan 2")).toHaveValue("0");
   await s.getByRole("button", { name: "Tutup" }).click();
   await expect(s).toBeHidden();
@@ -142,41 +158,42 @@ test("gym: beberapa gerakan, null / 0 kg / bodyweight tersimpan dan terbaca kemb
 
 test("filter jenis dan periode memperbarui daftar dan ringkasan", async ({ page }) => {
   await page.goto("/aktivitas");
-  await expect(page.getByRole("region", { name: "Ringkasan filter ini" })).toContainText("3aktivitas");
-  await page.getByRole("navigation", { name: "Filter jenis olahraga" }).getByRole("link", { name: "Lari" }).click();
+  await expect(summaryOf(page)).toContainText("3aktivitas");
+  await sports(page).getByRole("button", { name: "Lari" }).click();
   await expect(page).toHaveURL(/jenis=run/);
-  await expect(page.getByRole("region", { name: "Ringkasan filter ini" })).toContainText("1aktivitas");
-  await expect(page.getByRole("button", { name: /^Gym, Gym/ })).toHaveCount(0);
-  await page.getByRole("navigation", { name: "Filter jenis olahraga" }).getByRole("link", { name: "Gym" }).click();
+  await expect(summaryOf(page)).toContainText("1aktivitas");
+  await expect(page.getByRole("button", { name: "Buka Gym" })).toHaveCount(0);
+  await sports(page).getByRole("button", { name: "Gym" }).click();
   await expect(page).toHaveURL(/jenis=gym/);
-  await expect(page.getByRole("region", { name: "Ringkasan filter ini" })).toContainText("—km lari");
-  await page.getByRole("navigation", { name: "Filter jenis olahraga" }).getByRole("link", { name: "Semua" }).click();
+  await expect(summaryOf(page)).toContainText("—km lari");
+  await sports(page).getByRole("button", { name: "Semua" }).click();
   await expect(page).toHaveURL(/\/aktivitas$/);
-  await page.getByRole("navigation", { name: "Filter periode" }).getByRole("link", { name: "Tanggal" }).click();
+  await periods(page).getByRole("button", { name: "Pilih tanggal" }).click();
   await expect(page).toHaveURL(new RegExp(`tanggal=${jakartaDate()}`));
-  await expect(page.getByRole("region", { name: "Ringkasan filter ini" })).toContainText("2aktivitas");
+  await expect(summaryOf(page)).toContainText("2aktivitas");
   await page.getByLabel("Tanggal", { exact: true }).fill(jakartaDate(-1));
   await expect(page).toHaveURL(new RegExp(`tanggal=${jakartaDate(-1)}`));
-  await expect(page.getByRole("button", { name: /^Renang, Renang/ })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Ringkasan filter ini" })).toContainText("1aktivitas");
-  await page.getByRole("navigation", { name: "Filter periode" }).getByRole("link", { name: "7 hari" }).click();
-  await expect(page.getByRole("region", { name: "Ringkasan filter ini" })).toContainText("3aktivitas");
+  await expect(page.getByRole("button", { name: "Buka Renang" })).toBeVisible();
+  await expect(summaryOf(page)).toContainText("1aktivitas");
+  await periods(page).getByRole("button", { name: "7 hari" }).click();
+  await expect(summaryOf(page)).toContainText("3aktivitas");
   await noHorizontalOverflow(page);
 });
 
 test("ubah aktivitas memperbarui daftar; simpan ganda tetap satu perubahan", async ({ page }) => {
   await page.goto("/aktivitas");
-  await page.getByRole("button", { name: /^Lari, Lari/ }).click();
+  await page.getByRole("button", { name: "Buka Lari" }).click();
   const s = sheet(page);
   await expect(s.getByRole("textbox", { name: "Jarak km", exact: true })).toHaveValue("5,2");
   await s.getByRole("button", { name: "Nama & catatan" }).click();
-  await s.getByLabel(/^Nama/).fill("Easy run");
+  await s.getByLabel(/^Nama aktivitas/).fill("Easy run");
   await s.getByRole("textbox", { name: "Jarak km", exact: true }).fill("6");
   await s.getByRole("textbox", { name: "Waktu", exact: true }).fill("39:00");
-  await s.getByRole("button", { name: "Simpan perubahan" }).dblclick();
+  await s.getByRole("button", { name: "Simpan", exact: true }).dblclick();
   await expect(s).toBeHidden();
-  await expect(page.getByRole("button", { name: /^Easy run, Lari/ })).toContainText("6 km · 39:00 · 6:30/km");
-  await expect(page.getByRole("region", { name: "Ringkasan filter ini" })).toContainText("6km lari");
+  await expect(page.getByRole("button", { name: "Buka Easy run" })).toContainText("6 km");
+  await expect(page.getByRole("button", { name: "Buka Easy run" })).toContainText("39:00");
+  await expect(summaryOf(page)).toContainText("6km lari");
   const v = await sql<{ version: number }>("select version from public.activities where sport_id = 'run'");
   expect(v).toEqual([{ version: 2 }]);
 });
@@ -186,9 +203,9 @@ test("simpan ganda saat menambah hanya menghasilkan satu aktivitas", async ({ pa
   await page.goto("/aktivitas");
   await page.getByRole("button", { name: "Tambah", exact: true }).click();
   const s = sheet(page);
-  await s.getByRole("radio", { name: "Padel" }).check();
+  await s.getByRole("button", { name: "Padel", exact: true }).click();
   await s.getByRole("button", { name: "90 mnt" }).click();
-  await s.getByLabel("Pilih tanggal").fill(jakartaDate(-3));
+  await s.getByLabel("Tanggal lain").fill(jakartaDate(-3));
   await s.getByRole("button", { name: "Simpan", exact: true }).dblclick();
   await expect(s).toBeHidden();
   expect(await countActivities()).toBe(before + 1);
@@ -198,9 +215,9 @@ test("aktivitas mirip hanya diperingatkan, tidak digabung", async ({ page }) => 
   await page.goto("/aktivitas");
   await page.getByRole("button", { name: "Tambah", exact: true }).click();
   const s = sheet(page);
-  await s.getByRole("radio", { name: "Padel" }).check();
+  await s.getByRole("button", { name: "Padel", exact: true }).click();
   await s.getByRole("button", { name: "90 mnt" }).click();
-  await s.getByLabel("Pilih tanggal").fill(jakartaDate(-3));
+  await s.getByLabel("Tanggal lain").fill(jakartaDate(-3));
   await s.getByRole("button", { name: "Simpan", exact: true }).click();
   await expect(s.getByText(/angka serupa/)).toBeVisible();
   const before = await countActivities();
@@ -211,26 +228,26 @@ test("aktivitas mirip hanya diperingatkan, tidak digabung", async ({ page }) => 
 
 test("form versi lama tidak menimpa perubahan terbaru", async ({ page }) => {
   await page.goto("/aktivitas");
-  await page.getByRole("button", { name: /^Easy run, Lari/ }).click();
+  await page.getByRole("button", { name: "Buka Easy run" }).click();
   const s = sheet(page);
   // perubahan dari "perangkat lain"
   await sql("update public.activities set name = 'Dari HP', version = version + 1 where sport_id = 'run'");
   // aktivitas bernama: bagian "Nama & catatan" sudah terbuka
   await expect(s.getByRole("button", { name: "Nama & catatan" })).toHaveAttribute("aria-expanded", "true");
-  await s.getByLabel(/^Nama/).fill("Form lama");
-  await s.getByRole("button", { name: "Simpan perubahan" }).click();
+  await s.getByLabel(/^Nama aktivitas/).fill("Form lama");
+  await s.getByRole("button", { name: "Simpan", exact: true }).click();
   await expect(s.getByText(/sudah diubah di tempat lain/)).toBeVisible();
-  await expect(s.getByLabel(/^Nama/)).toHaveValue("Form lama");
+  await expect(s.getByLabel(/^Nama aktivitas/)).toHaveValue("Form lama");
   expect(await sql("select name from public.activities where sport_id = 'run'")).toEqual([{ name: "Dari HP" }]);
   await s.getByRole("button", { name: /Tutup dan lihat versi terbaru/ }).click();
   await page.reload();
-  await expect(page.getByRole("button", { name: /^Dari HP, Lari/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Buka Dari HP" })).toBeVisible();
 });
 
 test("hapus perlu konfirmasi lalu menghapus detail dan memperbarui ringkasan", async ({ page }) => {
   await page.goto("/aktivitas");
   const before = await countActivities();
-  await page.getByRole("button", { name: /^Gym, Gym/ }).click();
+  await page.getByRole("button", { name: "Buka Gym" }).click();
   const s = sheet(page);
   await s.getByRole("button", { name: "Hapus", exact: true }).click();
   const dialog = page.getByRole("alertdialog", { name: "Hapus aktivitas?" });
@@ -241,7 +258,7 @@ test("hapus perlu konfirmasi lalu menghapus detail dan memperbarui ringkasan", a
   await dialog.getByRole("button", { name: "Hapus", exact: true }).click();
   await expect(s).toBeHidden();
   await expect(page.getByText("Aktivitas dihapus")).toBeVisible();
-  await expect(page.getByRole("button", { name: /^Gym, Gym/ })).toHaveCount(0);
-  await expect(page.getByRole("region", { name: "Ringkasan filter ini" })).toContainText(`${before - 1}aktivitas`);
+  await expect(page.getByRole("button", { name: "Buka Gym" })).toHaveCount(0);
+  await expect(summaryOf(page)).toContainText(`${before - 1}aktivitas`);
   expect(await sql("select (select count(*)::int from public.gym_exercises) as ex, (select count(*)::int from public.gym_sets) as sets")).toEqual([{ ex: 0, sets: 0 }]);
 });

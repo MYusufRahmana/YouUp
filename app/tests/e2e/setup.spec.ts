@@ -9,7 +9,7 @@ test("fails closed without Supabase and fits a phone",async ({page}) => {
  await expect(page.getByRole("button",{name:"Kirim tautan masuk"})).toBeDisabled();
 });
 test("keeps feature routes private",async ({page}) => {
- for(const route of ["/aktivitas","/mulai","/program","/profil"]) {
+ for(const route of ["/aktivitas","/program","/profil"]) {
   await page.goto(route);
   await expect(page).toHaveURL(/\/setup$/);
   await expect(page.getByRole("navigation",{name:"Navigasi utama"})).toHaveCount(0);

@@ -8,10 +8,7 @@ export default async function ActivitiesPage({ searchParams }: { searchParams: P
   const today = dateInZone();
   const filter = parseFilter(await searchParams, today);
   const range = filterRange(filter, today);
-  const [list, names] = await Promise.all([
-    client.rpc("list_activities", { p_from: range.from, p_to: range.to, p_sport: filter.sport }),
-    client.rpc("list_exercise_names")
-  ]);
+  const list = await client.rpc("list_activities", { p_from: range.from, p_to: range.to, p_sport: filter.sport });
   const data = list.data as { items: Activity[]; total: number; truncated: boolean } | null;
   return (
     <ActivitiesView
@@ -20,7 +17,6 @@ export default async function ActivitiesPage({ searchParams }: { searchParams: P
       items={list.error || !data ? [] : data.items}
       truncated={Boolean(data?.truncated)}
       loadFailed={Boolean(list.error) || !data}
-      exerciseNames={names.error || !Array.isArray(names.data) ? [] : (names.data as string[])}
     />
   );
 }

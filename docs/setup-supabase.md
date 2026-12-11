@@ -5,7 +5,7 @@ Status: skema lokal telah disiapkan; belum diterapkan ke proyek cloud mana pun.
 Buat proyek Supabase kosong milik Anda. Jangan memakai database yang berisi data lain. Tidak perlu Docker untuk opsi cloud. Jangan bagikan password database, secret/service-role key, atau kunci AI di chat.
 
 ## 2. Terapkan migrasi skema
-Jalankan berurutan isi `app/supabase/migrations/202612100001_foundation.sql` lalu `202612100002_activities.sql` melalui SQL Editor proyek yang benar, atau Supabase CLI yang terhubung ke proyek tersebut.
+Jalankan berurutan isi `app/supabase/migrations/202612100001_foundation.sql`, `202612100002_activities.sql`, lalu `202612110001_profile_settings.sql` (fungsi `update_profile_settings` untuk menyimpan nama, ukuran api, dan animasi; tidak membuat baris) melalui SQL Editor proyek yang benar, atau Supabase CLI yang terhubung ke proyek tersebut.
 
 Migrasi ini hanya membuat struktur, fungsi dan kebijakan akses. Tidak menghapus data, tidak membuat akun, dan tidak mengisi baris demo maupun jenis olahraga. Jangan jalankan reset database untuk pemasangan di cloud.
 

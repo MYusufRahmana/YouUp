@@ -74,6 +74,25 @@ createServer(async (req, res) => {
         if (!sub) return send(res, 401, { code: 401, error_code: "bad_jwt", msg: "invalid JWT" });
         return send(res, 200, { id: OWNER.id, aud: "authenticated", role: "authenticated", email: OWNER.email, email_confirmed_at: "2026-01-01T00:00:00Z", app_metadata: {}, user_metadata: {}, created_at: "2026-01-01T00:00:00Z" });
       }
+      if (req.method === "GET" && url.pathname === "/rest/v1/profiles") {
+        // Subset PostgREST: select=kolom&user_id=eq.<uuid>, dibaca dengan peran authenticated (RLS tetap berlaku).
+        const sub = subFromAuth(req.headers.authorization);
+        const cols = (url.searchParams.get("select") ?? "*").replace(/\s/g, "");
+        if (!/^(\*|[a-z_]+(,[a-z_]+)*)$/.test(cols)) return send(res, 400, { code: "PGRST100", message: "bad select" });
+        const uid = /^eq\.([0-9a-f-]{36})$/.exec(url.searchParams.get("user_id") ?? "")?.[1] ?? null;
+        await db.exec(`set role ${sub ? "authenticated" : "anon"}`);
+        let rows;
+        try {
+          await db.query("select set_config('request.jwt.claim.sub', $1, false)", [sub ?? ""]);
+          rows = (await db.query(`select ${cols} from public.profiles${uid ? " where user_id = $1" : ""}`, uid ? [uid] : [])).rows;
+        } catch (e) { return send(res, sub ? 403 : 401, { code: e.code ?? "42501", message: e.message }); }
+        finally { await db.exec("reset role"); }
+        if ((req.headers.accept ?? "").includes("vnd.pgrst.object")) {
+          if (rows.length !== 1) return send(res, 406, { code: "PGRST116", message: "JSON object requested, multiple (or no) rows returned", details: `The result contains ${rows.length} rows` });
+          return send(res, 200, rows[0]);
+        }
+        return send(res, 200, rows);
+      }
       const m = /^\/rest\/v1\/rpc\/([a-z_]+)$/.exec(url.pathname);
       if (req.method === "POST" && m) {
         const r = await rpc(m[1], body ? JSON.parse(body) : {}, subFromAuth(req.headers.authorization));

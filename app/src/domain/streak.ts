@@ -12,3 +12,16 @@ export function streaks(dates: string[], today: string): { current: number; long
   while (active.has(cursor)) { current++; cursor = addDays(cursor, -1); }
   return { current, longest, activeToday: active.has(today) };
 }
+/** Jumlah hari aktif beruntun yang berakhir pada `date` (0 bila `date` tidak aktif). */
+export function runBack(active: ReadonlySet<string>, date: string): number {
+  let n = 0, cursor = date;
+  while (active.has(cursor)) { n++; cursor = addDays(cursor, -1); }
+  return n;
+}
+/** Status streak gaya prototipe: on = hari ini aktif, wait = hari ini belum tapi kemarin aktif (belum putus). */
+export function streakState(active: ReadonlySet<string>, today: string): { n: number; st: "on" | "wait" | "none" } {
+  if (active.has(today)) return { n: runBack(active, today), st: "on" };
+  const y = addDays(today, -1);
+  if (active.has(y)) return { n: runBack(active, y), st: "wait" };
+  return { n: 0, st: "none" };
+}
