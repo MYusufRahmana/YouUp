@@ -1,14 +1,13 @@
-import { requireOwner } from "@/lib/auth";
+import { ownerLoad } from "@/lib/auth";
 import { dateInZone } from "@/domain/dates";
 import { filterRange, parseFilter, type Activity } from "@/domain/activity";
 import { ActivitiesView } from "@/components/activities/activities-view";
 
 export default async function ActivitiesPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const { client } = await requireOwner();
   const today = dateInZone();
   const filter = parseFilter(await searchParams, today);
   const range = filterRange(filter, today);
-  const list = await client.rpc("list_activities", { p_from: range.from, p_to: range.to, p_sport: filter.sport });
+  const list = await ownerLoad(client => client.rpc("list_activities", { p_from: range.from, p_to: range.to, p_sport: filter.sport }));
   const data = list.data as { items: Activity[]; total: number; truncated: boolean } | null;
   return (
     <ActivitiesView

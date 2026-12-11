@@ -1,17 +1,11 @@
-import { Icon } from "@/components/icon";
+import { ownerLoad } from "@/lib/auth";
+import { loadPlans } from "@/lib/plans";
+import { dateInZone } from "@/domain/dates";
+import { ProgramView } from "@/components/plans/program-view";
 
-/* Struktur ProgramTab prototipe saat belum ada program (pc-empty). Modul program belum dibangun,
-   jadi tombol "Program saya", "Buat dari target", dan template tidak ditampilkan (bukan tombol palsu). */
-export default function ProgramPage() {
-  return (
-    <section className="pad">
-      <header className="ph"><h1>Program</h1></header>
-      <div style={{ height: 14 }} />
-      <div className="card pc-empty">
-        <span className="pc-ic"><Icon name="target" size={26} /></span>
-        <h2>Punya target lari?</h2>
-        <p>Belum ada program aktif. Tidak ada program yang dibuat atau diaktifkan otomatis.</p>
-      </div>
-    </section>
-  );
+// Program milik pemilik dari database. Tidak ada program contoh yang dibuat atau diaktifkan otomatis.
+export default async function ProgramPage() {
+  const today = dateInZone();
+  const { plans, failed } = await ownerLoad(client => loadPlans(client));
+  return <ProgramView today={today} plans={plans} failed={failed} />;
 }

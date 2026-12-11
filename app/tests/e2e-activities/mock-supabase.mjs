@@ -22,6 +22,12 @@ for (const f of (await readdir(migrationsDir)).filter(f => f.endsWith(".sql")).s
 await db.query("insert into auth.users values ($1, $2, now())", [OWNER.id, OWNER.email]);
 await db.query("insert into private.owner_allowlist values ($1)", [OWNER.email]);
 
+// Kontrol uji jaringan: latensi buatan (meniru jarak ke Supabase), hitungan permintaan, dan kegagalan sengaja.
+let latencyMs = Number(process.env.MOCK_LATENCY_MS ?? 0);
+let stats = {};
+let failures = []; // { path: substring, count }
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
 let queue = Promise.resolve();
 const serial = fn => (queue = queue.then(fn, fn));
 
@@ -66,6 +72,21 @@ async function rpc(fn, args, sub) {
 createServer(async (req, res) => {
   const url = new URL(req.url, `http://127.0.0.1:${PORT}`);
   const body = req.method === "POST" ? await readBody(req) : "";
+  if (url.pathname.startsWith("/__test/net")) {
+    if (req.method === "GET") return send(res, 200, { latencyMs, stats });
+    const cfg = body ? JSON.parse(body) : {};
+    if (typeof cfg.latencyMs === "number") latencyMs = cfg.latencyMs;
+    if (cfg.resetStats) stats = {};
+    if (Array.isArray(cfg.failures)) failures = cfg.failures;
+    return send(res, 200, { latencyMs, stats });
+  }
+  if (url.pathname !== "/health" && !url.pathname.startsWith("/__test/")) {
+    const key = `${req.method} ${url.pathname}`;
+    stats[key] = (stats[key] ?? 0) + 1;
+    if (latencyMs) await sleep(latencyMs);
+    const f = failures.find(x => x.count > 0 && url.pathname.includes(x.path));
+    if (f) { f.count--; return send(res, 503, { code: "PGRST000", message: "simulated failure" }); }
+  }
   await serial(async () => {
     try {
       if (req.method === "GET" && url.pathname === "/health") return send(res, 200, { ok: true });

@@ -1,6 +1,6 @@
 "use client";
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, useTransition } from "react";
+import { usePathname, useRouter } from "next/navigation";
 import { Icon } from "@/components/icon";
 import { Field, Sheet, Toast, type ToastSpec } from "@/components/ui/overlays";
 import { Playground } from "@/components/flame/companion";
@@ -10,6 +10,8 @@ import type { Activity, SportId } from "@/domain/activity";
 import { saveSettingsAction } from "@/app/(private)/settings-actions";
 import { signOut } from "@/app/login/actions";
 import { Nav } from "./nav";
+import { tabIndexOf } from "./nav-items";
+import { TabSkeleton } from "./tab-skeleton";
 
 export type Settings = { name: string; scale: number; anim: boolean };
 type ActOpen = { activity?: Activity | null; date?: string; sport?: SportId };
@@ -88,6 +90,40 @@ export function AppShell({ children, today, settings: saved, exerciseNames }: Pr
     }, 500);
   };
 
+  /* Navigasi tab. Tujuan yang sedang dimuat (nav) dibedakan dari halaman aktif (pathname):
+     indikator dan kerangka tujuan tampil seketika, aria-current dan konten asli tetap milik halaman aktif
+     sampai rute baru benar-benar ter-commit. Ketukan cepat: navigasi terakhir yang menang (router Next
+     membatalkan yang lama), dan kerangka selalu mengikuti tujuan terakhir. */
+  const path = usePathname();
+  const [nav, setNav] = useState<{ target: string; y: number } | null>(null);
+  const [navPending, startNav] = useTransition();
+  const [wasPending, setWasPending] = useState(false);
+  const [restoreY, setRestoreY] = useState<{ y: number } | null>(null);
+  if (nav && tabIndexOf(path) === tabIndexOf(nav.target)) setNav(null);
+  if (navPending !== wasPending) {
+    setWasPending(navPending);
+    // Transisi selesai tanpa tiba di tujuan = gagal/dibatalkan: kembalikan indikator dan konten ke halaman aktif.
+    if (!navPending && nav && tabIndexOf(path) !== tabIndexOf(nav.target)) {
+      setNav(null); setRestoreY({ y: nav.y });
+      setToast({ msg: "Halaman belum dapat dibuka. Coba lagi.", kind: "err", id: (toast?.id ?? 0) + 1 });
+    }
+  }
+  useEffect(() => { if (restoreY) window.scrollTo(0, restoreY.y); }, [restoreY]);
+  useEffect(() => {
+    if (!nav) return;
+    const t = setTimeout(() => say("Koneksi lambat, halaman masih dimuat…"), 8000);
+    return () => clearTimeout(t);
+  }, [nav, say]);
+  const onTab = (href: string) => {
+    const same = tabIndexOf(href) === tabIndexOf(path);
+    if (same && !nav) { window.scrollTo(0, 0); return; }
+    if (typeof navigator !== "undefined" && navigator.onLine === false) { say("Tidak ada koneksi internet. Halaman belum dapat dibuka.", "err"); return; }
+    setNav(same ? null : { target: href, y: nav?.y ?? window.scrollY });
+    if (!same) window.scrollTo(0, 0);
+    startNav(() => router.push(href));
+  };
+  const loadingTarget = nav && tabIndexOf(path) !== tabIndexOf(nav.target) ? nav.target : null;
+
   const close = () => setSheet(null);
   let sh: React.ReactNode = null;
   if (sheet?.k === "act") {
@@ -104,8 +140,12 @@ export function AppShell({ children, today, settings: saved, exerciseNames }: Pr
   return (
     <Ctx.Provider value={value}>
       <div className={`app${settings.anim ? "" : " noanim"}`}>
-        <main className="main" id="main">{children}</main>
-        <Nav onStart={() => setSheet({ k: "start" })} />
+        <main className="main" id="main">
+          {/* Halaman aktif tetap ter-mount (state/input tidak hilang) dan hanya disembunyikan selama tujuan dimuat. */}
+          <div style={{ display: loadingTarget ? "none" : "contents" }}>{children}</div>
+          {loadingTarget ? <TabSkeleton href={loadingTarget} /> : null}
+        </main>
+        <Nav onStart={() => setSheet({ k: "start" })} target={loadingTarget} onTab={onTab} />
         {sh}
         {toast ? <Toast key={toast.id} t={toast} onDone={() => setToast(null)} /> : null}
       </div>

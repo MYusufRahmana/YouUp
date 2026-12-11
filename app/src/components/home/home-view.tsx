@@ -8,6 +8,8 @@ import { useActivityDelete } from "@/components/activities/use-delete";
 import { addDays, weekStart } from "@/domain/dates";
 import { runBack, streakState } from "@/domain/streak";
 import type { Activity } from "@/domain/activity";
+import { sessionsOn, type Plans } from "@/domain/plans";
+import { SessionItem } from "@/components/plans/program-view";
 import { DAYS, MONTHS, MON_S, dnum, greeting, longDate, monthOf, shortDate, wd, yearOf } from "@/lib/date-labels";
 
 /* Beranda dari prototipe.html (DateStrip + Home). Hari aktif dihitung dari aktivitas tersimpan (daily belum dibangun). */
@@ -28,8 +30,8 @@ function DateStrip({ sel, setSel, today, act }: { sel: string; setSel: (d: strin
   );
 }
 
-type Props = { today: string; initialSel: string; hour: number; items: Activity[]; loadFailed: boolean };
-export function HomeView({ today, initialSel, hour, items, loadFailed }: Props) {
+type Props = { today: string; initialSel: string; hour: number; items: Activity[]; loadFailed: boolean; plans: Plans };
+export function HomeView({ today, initialSel, hour, items, loadFailed, plans }: Props) {
   const { settings, playOpen, openActivity, openSettings } = useShell();
   useKnownActivities(items);
   const del = useActivityDelete();
@@ -84,7 +86,9 @@ export function HomeView({ today, initialSel, hour, items, loadFailed }: Props) 
           : acts.length ? <div className="acts">{acts.map(a => <ActCard key={a.id} a={a} showType onEdit={x => openActivity({ activity: x })} onDelete={del.ask} />)}</div>
           : <div className="empty">{future ? "Aktivitas bisa dicatat setelah tanggal ini tiba." : "Belum ada aktivitas tercatat pada tanggal ini."}</div>}
         <h3 className="sub-h"><Icon name="cal" size={18} />Rencana latihan</h3>
-        <div className="empty">Tidak ada sesi terencana.</div>
+        {(() => { const ss = sessionsOn(plans.programs, plans.events, sel); return ss.length
+          ? <div className="psess">{ss.map(x => <SessionItem key={x.key} s={x} today={today} />)}</div>
+          : <div className="empty">Tidak ada sesi terencana.</div>; })()}
       </div>
       {del.node}
     </section>

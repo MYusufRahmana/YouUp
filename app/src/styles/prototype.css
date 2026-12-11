@@ -644,3 +644,9 @@ input[type=range]{width:100%;accent-color:var(--acc);height:32px}
    hal ini memperlebar layout viewport (412 → 416px). Klip horizontal pada .app mencegah geser samping
    tanpa mengubah tampilan baris chip. */
 .app{overflow-x:clip}
+/* Kerangka halaman saat tab tujuan dimuat (bukan bagian prototipe; memakai token warna prototipe). */
+.sk-list{display:grid;gap:12px;margin-top:14px}
+.sk{border-radius:22px;background:var(--soft);border:1px solid var(--line);animation:skp 1.2s ease-in-out infinite alternate}
+@keyframes skp{from{opacity:.55}to{opacity:1}}
+.noanim .sk{animation:none}
+@media(prefers-reduced-motion:reduce){.sk{animation:none}}

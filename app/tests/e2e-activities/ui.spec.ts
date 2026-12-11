@@ -21,7 +21,7 @@ const nav = (page: Page) => page.getByRole("navigation", { name: "Navigasi utama
 const indicatorX = (page: Page) => page.locator(".nav-ind").evaluate(el => new DOMMatrix(getComputedStyle(el).transform).m41);
 
 test.describe.configure({ mode: "serial" });
-test.beforeAll(async () => { await sql("delete from public.activities"); });
+test.beforeAll(async () => { for (const t of ["public.activities", "public.programs", "public.events"]) await sql(`delete from ${t}`); });
 test.beforeEach(async ({ context }) => {
   // Indikator dev Next (pojok kiri bawah) menutupi tombol navigasi; hanya ada di mode dev.
   await context.addInitScript(() => document.addEventListener("DOMContentLoaded", () => { const s = document.createElement("style"); s.textContent = "nextjs-portal{display:none!important}"; document.head.appendChild(s); }));
@@ -90,9 +90,9 @@ test("navigasi: indikator berpindah, aria-current dan rute benar", async ({ page
 
 test("Mulai membuka pilihan olahraga lalu form manual dengan jenis terpilih", async ({ page }) => {
   await page.goto("/program");
-  await expect(page.getByRole("heading", { name: "Program" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Program", level: 1 })).toBeVisible();
   await expect(page.locator(".pc-empty")).toBeVisible();
-  await expect(page.locator(".main").getByRole("button")).toHaveCount(0);
+  await expect(page.locator(".pc-empty").getByRole("button", { name: "Buat program" })).toBeVisible();
   await shot(page, "program");
   await nav(page).getByRole("button", { name: "Mulai latihan" }).click();
   const start = page.getByRole("dialog", { name: "Mau latihan apa hari ini?" });

@@ -1,30 +1,27 @@
 "use client";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { usePathname, useRouter } from "next/navigation";
-import { Icon, type IconName } from "@/components/icon";
+import { useEffect, useLayoutEffect, useRef } from "react";
+import { usePathname } from "next/navigation";
+import { Icon } from "@/components/icon";
+import { NAV_ITEMS, tabIndexOf } from "./nav-items";
+export { NAV_ITEMS, tabIndexOf };
 
 /* Navigasi bawah dipindahkan dari prototipe.html (Nav): indikator lingkaran berpindah dengan pegas,
    permukaan bar = gabungan dua cekungan (indikator dan tombol Mulai), tombol Mulai tetap di tengah.
    Tab dipetakan ke rute; layout tidak di-mount ulang sehingga gerak pegas tetap berjalan. */
-export const NAV_ITEMS: [string, string, IconName][] = [["/", "Hari Ini", "flame"], ["/aktivitas", "Aktivitas", "list"], ["/program", "Program", "cal"], ["/profil", "Profil", "user"]];
 const NAV_R = 28, NAV_CY = -4, NOTCH_A = 35, NOTCH_W = 56, NOTCH_AX = Math.sqrt(NOTCH_A * NOTCH_A - (10 - NAV_CY) ** 2);
 const notchDepth = (dx: number) => { dx = Math.abs(dx); if (dx >= NOTCH_W) return 0; if (dx <= NOTCH_AX) return NAV_CY + Math.sqrt(NOTCH_A * NOTCH_A - dx * dx); return 10 * Math.pow(1 - (dx - NOTCH_AX) / (NOTCH_W - NOTCH_AX), 2.2); };
 const edgeD = (a: number, c: number, W: number) => { let d = ""; for (let x = -2; x <= W + 2; x += 1.5) { d += (d ? "L" : "M") + x.toFixed(1) + " " + Math.max(notchDepth(x - a), notchDepth(x - c)).toFixed(2); } return d; };
 
-export const tabIndexOf = (path: string) => {
-  const i = NAV_ITEMS.findIndex(([href]) => href === "/" ? path === "/" : path === href || path.startsWith(href + "/"));
-  return Math.max(0, i);
-};
+
 
 type Ctl = { go: (snap: boolean) => void; dispose: () => void };
 
-export function Nav({ onStart }: { onStart: () => void }) {
+/** target = tab tujuan yang sedang dimuat (hanya visual); halaman aktif sebenarnya tetap dari pathname. */
+export function Nav({ onStart, target, onTab }: { onStart: () => void; target: string | null; onTab: (href: string) => void }) {
   const path = usePathname();
-  const router = useRouter();
-  const [pending, setPending] = useState<{ idx: number; from: string } | null>(null);
-  if (pending && pending.from !== path) setPending(null);
-  // Indikator bergerak saat diketuk, tidak menunggu halaman berikutnya selesai dimuat.
-  const idx = pending && pending.from === path ? pending.idx : tabIndexOf(path);
+  const active = tabIndexOf(path);
+  // Indikator langsung bergerak ke tujuan saat diketuk; aria-current tetap pada halaman yang benar-benar aktif.
+  const idx = target != null ? tabIndexOf(target) : active;
   const idxRef = useRef(idx);
   const navRef = useRef<HTMLElement>(null), btns = useRef<(HTMLButtonElement | null)[]>([]), startRef = useRef<HTMLButtonElement>(null);
   const circ = useRef<HTMLDivElement>(null), surf = useRef<SVGPathElement>(null), edge = useRef<SVGPathElement>(null), svg = useRef<SVGSVGElement>(null);
@@ -71,19 +68,11 @@ export function Nav({ onStart }: { onStart: () => void }) {
   }, []);
   const first = useRef(true);
   useEffect(() => { if (first.current) { first.current = false; return; } ctl.current?.go(false); }, [idx]);
-  useEffect(() => { NAV_ITEMS.forEach(([href]) => router.prefetch(href)); }, [router]);
-
-  const setTab = (n: number) => {
-    const href = NAV_ITEMS[n][0];
-    if (n === idx && path === href) { window.scrollTo(0, 0); return; }
-    setPending({ idx: n, from: path });
-    router.push(href);
-  };
   const cur = NAV_ITEMS[idx];
   const item = (n: number) => {
     const [href, l, i] = NAV_ITEMS[n];
     return (
-      <button type="button" key={href} ref={el => { btns.current[n] = el; }} aria-label={l} aria-current={idx === n ? "page" : undefined} onClick={() => setTab(n)}>
+      <button type="button" key={href} ref={el => { btns.current[n] = el; }} aria-label={l} aria-current={active === n ? "page" : undefined} data-pending={target != null && idx === n && active !== n ? "" : undefined} onClick={() => onTab(href)}>
         <span className="ni"><Icon name={i} size={22} /></span><span className="nl">{l}</span>
       </button>
     );

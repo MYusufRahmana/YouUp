@@ -1,12 +1,18 @@
 "use client";
 import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Icon } from "@/components/icon";
 import { useKnownActivities, useShell } from "@/components/shell/app-shell";
 import { addDays, isoWeekday, weekStart } from "@/domain/dates";
 import { achieved10k, paceSeconds } from "@/domain/pace";
 import { streakState, streaks } from "@/domain/streak";
 import { formatClock, type Activity } from "@/domain/activity";
-import { MON_S, dnum, fmtNum, monthOf } from "@/lib/date-labels";
+import { MON_S, dnum, fmtNum, monthOf, shortDate } from "@/lib/date-labels";
+import { Confirm, type ConfirmSpec } from "@/components/ui/overlays";
+import { EventForm, EventsView } from "@/components/plans/events";
+import { useBusy, useRequestId } from "@/components/plans/use-request";
+import { daysTo, type PlanEvent, type Plans } from "@/domain/plans";
+import { deleteEventAction } from "@/app/(private)/plan-actions";
 
 /* ProfileTab + ProgressBody dari prototipe.html. Semua angka dihitung dari aktivitas tersimpan. */
 const GOAL_10K_PACE = 360, GOAL_HM_M = 21100;
@@ -62,10 +68,25 @@ function ProgressBody({ items, today, act }: { items: Activity[]; today: string;
   );
 }
 
-export function ProfileView({ today, items, loadFailed }: { today: string; items: Activity[]; loadFailed: boolean }) {
-  const { settings, openSettings } = useShell();
+type Props = { today: string; items: Activity[]; loadFailed: boolean; plans: Plans; plansFailed: null | "migration" | "error" };
+export function ProfileView({ today, items, loadFailed, plans, plansFailed }: Props) {
+  const { settings, openSettings, say } = useShell();
+  const router = useRouter();
   useKnownActivities(items);
   const [view, setView] = useState<"prog" | "ev">("prog");
+  const [evForm, setEvForm] = useState<{ e: PlanEvent | null; key: string } | null>(null);
+  const [confirm, setConfirm] = useState<ConfirmSpec | null>(null);
+  const { busy, run } = useBusy();
+  const reqId = useRequestId();
+  const up = plans.events.filter(e => e.event_date >= today).sort((a, b) => a.event_date.localeCompare(b.event_date));
+  const nx = up[0], nd = nx ? daysTo(nx.event_date, today) : 0;
+  const done0 = (msg: string) => { setEvForm(null); setConfirm(null); say(msg); router.refresh(); };
+  const delEvent = (e: PlanEvent) => setConfirm({ title: "Hapus event?", msg: `"${e.name}" akan dihapus dari daftar event.${plans.programs.some(p => p.event_id === e.id) ? " Program yang tertaut dilepas dan berakhir pada tanggal event ini." : ""}`, ok: "Hapus",
+    onOk: () => run(async () => {
+      const input = { id: e.id, expectedVersion: e.version };
+      const r = await deleteEventAction({ requestId: reqId(input), ...input }).catch(() => null);
+      if (r?.ok) done0("Event dihapus."); else { setConfirm(null); say(r?.message ?? "Belum dapat terhubung ke server. Coba lagi.", "err"); }
+    }) });
   const act = useMemo(() => new Set(items.map(a => a.activity_date).filter(d => d <= today)), [items, today]);
   const done = items.filter(a => a.activity_date <= today);
   const totKm = done.reduce((x, a) => x + (a.distance_m ?? 0) / 1000, 0);
@@ -85,13 +106,22 @@ export function ProfileView({ today, items, loadFailed }: { today: string; items
         <div><b>{loadFailed ? "—" : r1(totKm)}</b><span>km total</span></div>
         <div><b>{loadFailed ? "—" : r1(totH)}</b><span>jam latihan</span></div>
       </div>
+      {nx ? <button type="button" className="card next-ev" onClick={() => setView("ev")} aria-label={`Event terdekat: ${nx.name}`}>
+        <span className="ne-cd"><b>{nd === 0 ? "Hari ini" : nd}</b>{nd > 0 ? <small>hari lagi</small> : null}</span>
+        <span className="ne-t"><small>Event terdekat</small><b>{nx.name}</b><span>{shortDate(nx.event_date)}{nx.distance_m ? ` · ${fmtNum(nx.distance_m / 1000)} km` : ""}</span></span>
+        <Icon name="right" size={18} /></button> : null}
       <div className="seg two" role="group" aria-label="Bagian profil">
         <button type="button" aria-pressed={view === "prog"} onClick={() => setView("prog")}>Progres</button>
-        <button type="button" aria-pressed={view === "ev"} onClick={() => setView("ev")}>Event</button>
+        <button type="button" aria-pressed={view === "ev"} onClick={() => setView("ev")}>Event{up.length ? <> <span className="cnt">{up.length}</span></> : null}</button>
       </div>
       {view === "prog"
         ? loadFailed ? <div className="pbody"><div className="empty" role="alert">Progres belum dapat dihitung karena aktivitas gagal dimuat.</div></div> : <ProgressBody items={items} today={today} act={act} />
-        : <div className="pbody"><div className="evh"><h2>Event yang akan diikuti</h2></div><div className="empty">Belum ada event.</div></div>}
+        : <>
+          {plansFailed ? <p className="note-box" role="alert" style={{ marginTop: 12 }}>{plansFailed === "migration" ? "Database belum siap untuk Event (migrasi 202612110002 belum diterapkan). Event belum dapat disimpan." : "Event belum dapat dimuat. Periksa koneksi lalu buka lagi tab ini."}</p> : null}
+          <EventsView events={plans.events} programs={plans.programs} items={items} today={today} onNew={() => setEvForm({ e: null, key: String(Date.now()) })} onEdit={e => setEvForm({ e, key: `${e.id}:${e.version}` })} />
+        </>}
+      {evForm ? <EventForm key={evForm.key} init={evForm.e} today={today} onClose={() => setEvForm(null)} onDelete={delEvent} onDone={done0} /> : null}
+      {confirm ? <Confirm c={confirm} busy={busy} onClose={() => { if (!busy) setConfirm(null); }} /> : null}
     </section>
   );
 }
