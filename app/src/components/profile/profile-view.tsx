@@ -68,8 +68,8 @@ function ProgressBody({ items, today, act }: { items: Activity[]; today: string;
   );
 }
 
-type Props = { today: string; items: Activity[]; loadFailed: boolean; plans: Plans; plansFailed: null | "migration" | "error" };
-export function ProfileView({ today, items, loadFailed, plans, plansFailed }: Props) {
+type Props = { today: string; items: Activity[]; loadFailed: boolean; plans: Plans; plansFailed: null | "migration" | "error"; dailyDates: string[] };
+export function ProfileView({ today, items, loadFailed, plans, plansFailed, dailyDates }: Props) {
   const { settings, openSettings, say } = useShell();
   const router = useRouter();
   useKnownActivities(items);
@@ -87,7 +87,7 @@ export function ProfileView({ today, items, loadFailed, plans, plansFailed }: Pr
       const r = await deleteEventAction({ requestId: reqId(input), ...input }).catch(() => null);
       if (r?.ok) done0("Event dihapus."); else { setConfirm(null); say(r?.message ?? "Belum dapat terhubung ke server. Coba lagi.", "err"); }
     }) });
-  const act = useMemo(() => new Set(items.map(a => a.activity_date).filter(d => d <= today)), [items, today]);
+  const act = useMemo(() => new Set([...items.map(a => a.activity_date), ...dailyDates].filter(d => d <= today)), [items, dailyDates, today]);
   const done = items.filter(a => a.activity_date <= today);
   const totKm = done.reduce((x, a) => x + (a.distance_m ?? 0) / 1000, 0);
   const totH = done.reduce((x, a) => x + (a.duration_s ?? a.run?.time_s ?? 0), 0) / 3600;

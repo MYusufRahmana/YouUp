@@ -42,7 +42,7 @@ function mapError(e: DbError, what: string): PlanError {
       ? { ok: false, kind: "reused", message: "Permintaan bentrok. Coba simpan lagi." }
       : { ok: false, kind: "conflict", message: `${what} ini sudah diubah di tempat lain. Tutup lalu buka lagi untuk melihat versi terbaru.` };
     case "PGRST202": case "42883": case "42P01":
-      return { ok: false, kind: "migration", message: "Database belum siap untuk Program/Event: migrasi 202612110002 belum diterapkan." };
+      return { ok: false, kind: "migration", message: what === "Daily" ? "Database belum siap untuk Daily: migrasi 202612110003 belum diterapkan." : "Database belum siap untuk Program/Event: migrasi 202612110002 belum diterapkan." };
     default: return { ok: false, kind: "network", message: "Belum dapat terhubung ke server. Isian tetap ada; coba simpan lagi." };
   }
 }
@@ -88,4 +88,28 @@ export async function deleteEventAction(input: unknown): Promise<PlanResult> {
   const p = deleteSchema.safeParse(input);
   if (!p.success) return invalid;
   return call("delete_event", { p_request_id: p.data.requestId, p_id: p.data.id, p_expected_version: p.data.expectedVersion }, "Event");
+}
+
+/* ---- Daily ---- */
+const daily = z.object({ id: z.uuid(), name: z.string().min(1).max(50), schedule: z.enum(["daily", "days"]), days: z.array(z.int().min(0).max(6)).max(7), start_date: date });
+const saveDailySchema = z.object({ requestId: z.uuid(), expectedVersion: ver.nullable(), daily });
+const archiveSchema = z.object({ requestId: z.uuid(), id: z.uuid(), expectedVersion: ver, archived: z.boolean() });
+const completionSchema = z.object({ opId: z.uuid(), dailyId: z.uuid(), date, done: z.boolean() });
+
+export async function saveDailyAction(input: unknown): Promise<PlanResult> {
+  const p = saveDailySchema.safeParse(input);
+  if (!p.success) return invalid;
+  return call("save_daily", { p_request_id: p.data.requestId, p_daily: p.data.daily, p_expected_version: p.data.expectedVersion }, "Daily");
+}
+export async function setDailyArchivedAction(input: unknown): Promise<PlanResult> {
+  const p = archiveSchema.safeParse(input);
+  if (!p.success) return invalid;
+  return call("set_daily_archived", { p_request_id: p.data.requestId, p_id: p.data.id, p_expected_version: p.data.expectedVersion, p_archived: p.data.archived }, "Daily");
+}
+/** Keadaan yang diinginkan (selesai/belum) untuk satu daily pada satu tanggal, dengan opId stabil. */
+export async function setDailyCompletionAction(input: unknown): Promise<PlanResult> {
+  const p = completionSchema.safeParse(input);
+  if (!p.success) return invalid;
+  const r = await call("set_daily_completion", { p_op_id: p.data.opId, p_daily_id: p.data.dailyId, p_date: p.data.date, p_done: p.data.done }, "Daily");
+  return r.ok ? { ...r, id: p.data.dailyId } : r;
 }

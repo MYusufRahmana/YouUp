@@ -91,6 +91,23 @@ Perbedaan visual yang disengaja (aturan produksi menang):
 
 Bukti perbandingan visual: `docs/visual-compare/*-banding.png` (24 gambar, kiri prototipe lokal, kanan aplikasi). Ukuran 390×844, 375×812, dan 1280×800; tema terang; tanggal hari yang sama; `prefers-reduced-motion`; fixture identik (nama "Pemilik Uji", kosong atau satu lari 5,2 km/33:48 hari ini) — localStorage untuk prototipe, database tiruan PGlite untuk aplikasi. Adegan: beranda netral, beranda menyala, tab Aktivitas, Program, Profil, sheet tambah aktivitas, sheet Mulai, beranda digulir ke bawah. Hasil: header, strip tanggal, kartu hero dan karakter WebGL, streak, kartu, sheet, tombol, navigasi bertakik, dan Profil/ProgressBody sama secara piksel kasat mata, kecuali perbedaan di atas. Mode gelap belum dibandingkan dengan screenshot (token sama karena CSS disalin verbatim).
 
+## Hari Ini: Daily dan tanpa daftar aktivitas (11 Desember 2026)
+- Atas permintaan pemilik, bagian "Aktivitas" (daftar dan tombol "Tambah aktivitas") dihapus dari Hari Ini. Yang tersisa: api, Daily, dan Rencana latihan. Mencatat aktivitas tetap lewat tombol Mulai; daftar ada di tab Aktivitas.
+- Daily (FR-10) dibangun:
+  - Migrasi `202612110003_dailies.sql`:
+    - tabel `dailies`, `daily_completions` (satu penyelesaian per daily per tanggal);
+    - RPC `save_daily` (idempoten, versi), `set_daily_archived` (keadaan akhir), `set_daily_completion` (keadaan selesai/belum dengan `op_id`, bukan toggle; tanggal mendatang dan hari di luar jadwal ditolak), `list_dailies`;
+    - pemilik saja, tanpa seed.
+  - UI dari prototipe:
+    - judul "Daily x/y selesai" dengan tombol "Kelola" dan "+";
+    - keadaan kosong dengan tombol "Tambah daily";
+    - form (nama, Setiap hari / Hari tertentu, tanggal mulai) dengan validasi yang tidak menghapus isian;
+    - Kelola (ubah, arsipkan, pulihkan).
+  - Centang tampil seketika (optimistis) lalu dikirim. Ketukan cepat berulang mengirim keadaan terakhir secara berurutan. Bila gagal, kembali ke keadaan server dan pesan tampil. Tanggal mendatang tidak bisa dicentang.
+  - Api, titik tanggal, dan streak (Hari Ini dan Profil) kini memakai tanggal aktivitas ∪ tanggal daily selesai. Daily tidak menambah km/durasi.
+- Tes: `tests/database/dailies.test.ts` (5), `tests/unit/daily.test.ts` (3), `tests/e2e-activities/daily.spec.ts` (4). Tes UI lama yang mencatat dari Hari Ini kini memakai tombol Mulai.
+- Belum: pengingat daily (FR-17) dan antrean offline untuk centang (arsitektur: IndexedDB).
+
 ## Perbaikan Program, Event, dan jeda navigasi (11 Desember 2026)
 
 ### Program — penyebab dan perbaikan
@@ -232,16 +249,16 @@ Hasil (ms setelah klik, build produksi, latensi Supabase 130 ms):
   - Fixture pengguna uji hanya ada di database in-memory tersebut.
 
 ## Belum diverifikasi (cloud)
-- Migrasi 202612100001 dan 202612100002 sudah diterapkan pemilik di proyek Supabase (RPC terbukti ada dan anon ditolak 42501 lewat curl). Migrasi baru `202612110001_profile_settings.sql` dan `202612110002_programs_events.sql` belum diterapkan ke Supabase. Tanpa keduanya, menyimpan pengaturan, program, atau event menampilkan pesan galat, dan halaman Program/Event menampilkan pemberitahuan migrasi.
+- Migrasi 202612100001 dan 202612100002 sudah diterapkan pemilik di proyek Supabase (RPC terbukti ada dan anon ditolak 42501 lewat curl). Migrasi baru `202612110001_profile_settings.sql`, `202612110002_programs_events.sql`, dan `202612110003_dailies.sql` belum diterapkan ke Supabase. Tanpa itu, menyimpan pengaturan, program, event, atau daily menampilkan pesan galat, dan halamannya menampilkan pemberitahuan migrasi.
 - Jeda navigasi belum diukur terhadap Supabase sungguhan, di Vercel, atau di HP fisik. Angka di atas berasal dari build produksi lokal dengan latensi tiruan.
 - Perilaku PostgREST asli untuk `update_profile_settings` dan pembacaan `profiles` dari layout belum diuji terhadap proyek sungguhan.
 - Port UI belum diuji di Vercel, HP fisik (iPhone safe area hanya diuji lewat CSS `env()` dan emulasi), dan mode gelap belum dibandingkan secara visual. Login dengan tautan email di Vercel belum dikonfirmasi berhasil.
 
 ## Belum dikerjakan
-- T3 dan seterusnya: daily (api saat ini hanya dari aktivitas), sesi latihan langsung, sinkronisasi offline, generator program dari target, catat/lewati/pindah sesi terencana, screenshot AI, PWA, cadangan produksi. Karakter api, navigasi, dan tampilan progres dasar sudah dipindahkan dari prototipe.
+- T3 dan seterusnya: pengingat daily, sesi latihan langsung, sinkronisasi offline, generator program dari target, catat/lewati/pindah sesi terencana, screenshot AI, PWA, cadangan produksi. Karakter api, navigasi, dan tampilan progres dasar sudah dipindahkan dari prototipe.
 
 ## Cara menjalankan
 Di folder `app/` (gunakan path huruf kapital `D:\...` di Windows; Vitest gagal menemukan runner bila path drive ditulis huruf kecil):
 - `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`
 - `npm run test:e2e` menjalankan suite setup lalu suite Aktivitas. `npm run test:e2e:activities` menjalankan suite Aktivitas saja.
-- Mencoba di aplikasi sungguhan memerlukan proyek Supabase yang sudah diisi `.env.local` dan diterapkan keempat migrasinya (lihat docs/setup-supabase.md). Setelah itu buka `/aktivitas`.
+- Mencoba di aplikasi sungguhan memerlukan proyek Supabase yang sudah diisi `.env.local` dan diterapkan kelima migrasinya (lihat docs/setup-supabase.md). Setelah itu buka `/aktivitas`.

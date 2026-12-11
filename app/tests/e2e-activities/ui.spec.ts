@@ -21,7 +21,7 @@ const nav = (page: Page) => page.getByRole("navigation", { name: "Navigasi utama
 const indicatorX = (page: Page) => page.locator(".nav-ind").evaluate(el => new DOMMatrix(getComputedStyle(el).transform).m41);
 
 test.describe.configure({ mode: "serial" });
-test.beforeAll(async () => { for (const t of ["public.activities", "public.programs", "public.events"]) await sql(`delete from ${t}`); });
+test.beforeAll(async () => { for (const t of ["public.activities", "public.programs", "public.events", "public.dailies"]) await sql(`delete from ${t}`); });
 test.beforeEach(async ({ context }) => {
   // Indikator dev Next (pojok kiri bawah) menutupi tombol navigasi; hanya ada di mode dev.
   await context.addInitScript(() => document.addEventListener("DOMContentLoaded", () => { const s = document.createElement("style"); s.textContent = "nextjs-portal{display:none!important}"; document.head.appendChild(s); }));
@@ -50,7 +50,10 @@ test("beranda kosong: api netral, streak 0, tanpa data contoh", async ({ page })
 
 test("mencatat aktivitas dari beranda menyalakan api dan merayakan", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "Tambah aktivitas" }).click();
+  // Hari Ini tidak lagi menampilkan daftar/tombol aktivitas; pencatatan lewat tombol Mulai.
+  await expect(page.getByRole("heading", { name: /^Aktivitas/ })).toHaveCount(0);
+  await nav(page).getByRole("button", { name: "Mulai latihan" }).click();
+  await page.getByRole("dialog", { name: "Mau latihan apa hari ini?" }).getByRole("button", { name: "Lari" }).click();
   const s = page.getByRole("dialog", { name: "Tambah aktivitas" });
   await s.getByRole("textbox", { name: "Jarak km", exact: true }).fill("5,2");
   await s.getByRole("textbox", { name: "Waktu", exact: true }).fill("33:48");
@@ -63,7 +66,7 @@ test("mencatat aktivitas dari beranda menyalakan api dan merayakan", async ({ pa
   await expect(page.getByRole("heading", { name: "Api hari ini menyala!" })).toBeVisible();
   await expect(page.locator(".streak.on b")).toHaveText("1");
   await expect(page.locator(".day.sel.has")).toHaveCount(1);
-  await expect(page.locator(".card.act")).toContainText("5,2 km");
+  await expect(page.locator(".card.act")).toHaveCount(0);
   await expect(stage).not.toHaveClass(/\bcel\b/, { timeout: 4000 });
   await shot(page, "home-menyala");
 });

@@ -3,8 +3,8 @@ import { useMemo, useRef, useState } from "react";
 import { Icon } from "@/components/icon";
 import { Companion } from "@/components/flame/companion";
 import { useKnownActivities, useShell } from "@/components/shell/app-shell";
-import { ActCard } from "@/components/activities/activity-items";
-import { useActivityDelete } from "@/components/activities/use-delete";
+import { DailySection, useDailyState } from "@/components/daily/daily";
+import type { DailyData } from "@/domain/daily";
 import { addDays, weekStart } from "@/domain/dates";
 import { runBack, streakState } from "@/domain/streak";
 import type { Activity } from "@/domain/activity";
@@ -12,7 +12,8 @@ import { sessionsOn, type Plans } from "@/domain/plans";
 import { SessionItem } from "@/components/plans/program-view";
 import { DAYS, MONTHS, MON_S, dnum, greeting, longDate, monthOf, shortDate, wd, yearOf } from "@/lib/date-labels";
 
-/* Beranda dari prototipe.html (DateStrip + Home). Hari aktif dihitung dari aktivitas tersimpan (daily belum dibangun). */
+/* Beranda dari prototipe.html (DateStrip + Home). Hari aktif = tanggal aktivitas tersimpan ∪ tanggal daily selesai.
+   Atas permintaan pemilik, daftar aktivitas tidak ditampilkan di Hari Ini (ada di tab Aktivitas; tambah lewat Mulai). */
 function DateStrip({ sel, setSel, today, act }: { sel: string; setSel: (d: string) => void; today: string; act: ReadonlySet<string> }) {
   const ws = weekStart(sel), days = [0, 1, 2, 3, 4, 5, 6].map(i => addDays(ws, i));
   const tx = useRef<number | null>(null);
@@ -30,16 +31,17 @@ function DateStrip({ sel, setSel, today, act }: { sel: string; setSel: (d: strin
   );
 }
 
-type Props = { today: string; initialSel: string; hour: number; items: Activity[]; loadFailed: boolean; plans: Plans };
-export function HomeView({ today, initialSel, hour, items, loadFailed, plans }: Props) {
-  const { settings, playOpen, openActivity, openSettings } = useShell();
+type Props = { today: string; initialSel: string; hour: number; items: Activity[]; loadFailed: boolean; plans: Plans; dailies: DailyData; dailiesFailed: null | "migration" | "error" };
+export function HomeView({ today, initialSel, hour, items, loadFailed, plans, dailies, dailiesFailed }: Props) {
+  const { settings, playOpen, openSettings } = useShell();
   useKnownActivities(items);
-  const del = useActivityDelete();
+  const daily = useDailyState(dailies);
   const [sel, setSelRaw] = useState(initialSel);
   const [lastInitial, setLastInitial] = useState(initialSel);
   if (initialSel !== lastInitial) { setLastInitial(initialSel); setSelRaw(initialSel); }
   const setSel = (d: string) => { setSelRaw(d); window.history.replaceState(null, "", d === today ? "/" : `/?tanggal=${d}`); };
-  const act = useMemo(() => new Set(items.map(a => a.activity_date).filter(d => d <= today)), [items, today]);
+  const doneDates = daily.doneDates;
+  const act = useMemo(() => new Set([...items.map(a => a.activity_date), ...doneDates].filter(d => d <= today)), [items, doneDates, today]);
   const isToday = sel === today, future = sel > today, active = !loadFailed && act.has(sel);
 
   // Rayakan hanya saat tanggal yang sama berubah dari redup ke menyala (setelah data tersimpan dan dimuat ulang).
@@ -50,7 +52,6 @@ export function HomeView({ today, initialSel, hour, items, loadFailed, plans }: 
     setPrev({ sel, active });
   }
 
-  const acts = items.filter(a => a.activity_date === sel);
   let title: string;
   if (loadFailed) title = "Status belum dapat dimuat";
   else if (future) title = "Tanggal mendatang";
@@ -74,23 +75,14 @@ export function HomeView({ today, initialSel, hour, items, loadFailed, plans }: 
         {streak ? <div className={`streak ${streak.cls}`}><b>{streak.n}</b><span>{streak.txt}</span></div> : null}
       </div>
 
-      <div className="sec">
-        <div className="sec-h"><h2>Daily</h2></div>
-        <div className="empty">Belum ada daily untuk tanggal ini.</div>
-      </div>
+      <DailySection data={dailies} failed={dailiesFailed} sel={sel} today={today} state={daily} />
 
       <div className="sec">
-        <div className="sec-h"><h2>Aktivitas<span className="count">{loadFailed ? "—" : `${acts.length} tercatat`}</span></h2>
-          <button type="button" className="btn pri sm" disabled={future} onClick={() => openActivity({ date: sel })}><Icon name="plus" size={16} />Tambah aktivitas</button></div>
-        {loadFailed ? <div className="empty" role="alert">Aktivitas belum dapat dimuat. Periksa koneksi lalu muat ulang.</div>
-          : acts.length ? <div className="acts">{acts.map(a => <ActCard key={a.id} a={a} showType onEdit={x => openActivity({ activity: x })} onDelete={del.ask} />)}</div>
-          : <div className="empty">{future ? "Aktivitas bisa dicatat setelah tanggal ini tiba." : "Belum ada aktivitas tercatat pada tanggal ini."}</div>}
         <h3 className="sub-h"><Icon name="cal" size={18} />Rencana latihan</h3>
         {(() => { const ss = sessionsOn(plans.programs, plans.events, sel); return ss.length
           ? <div className="psess">{ss.map(x => <SessionItem key={x.key} s={x} today={today} />)}</div>
           : <div className="empty">Tidak ada sesi terencana.</div>; })()}
       </div>
-      {del.node}
     </section>
   );
 }
